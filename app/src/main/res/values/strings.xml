@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GrsApp6</string>
+    <string name="fab_add">Добавить рецепт</string>
+    <string name="like">Нравится</string>
+    <string name="empty_title">Пока нет рецептов</string>
+    <string name="empty_subtitle">Нажмите «+», чтобы добавить</string>
+    <string name="cooking_time_format">⏱ %1$s</string>
+    <string name="ingredients_format"> Ингредиентов: %1$d</string>
+    <string name="recipe_added">Добавлено: %1$s</string>
+    <string name="recipe_liked">Вам понравилось: %1$s</string>
+    <string name="recipe_unliked">Убрано из избранного: %1$s</string>
+    <string name="recipe_opened">Открываем рецепт: %1$s</string>
+</resources>
