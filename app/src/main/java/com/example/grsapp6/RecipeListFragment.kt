@@ -8,15 +8,20 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
+import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.grsapp6.R
+import com.example.grsapp6.Recipe
+import com.example.grsapp6.RecipeAdapter
 import com.example.grsapp6.databinding.FragmentRecipeListBinding
+import com.example.grsapp6.RecipeDetailFragment
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 
@@ -25,10 +30,9 @@ class RecipeListFragment : Fragment() {
     private var _binding: FragmentRecipeListBinding? = null
     private val binding get() = _binding!!
 
-    private val viewModel: RecipeViewModel by activityViewModels()
+    private val viewModel: RecipeListViewModel by viewModels()
     private lateinit var adapter: RecipeAdapter
-
-    private var itemTouchHelper: ItemTouchHelper? = null   // ★
+    private var itemTouchHelper: ItemTouchHelper? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -41,33 +45,22 @@ class RecipeListFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        //setupToolbar()
         setupRecyclerView()
         setupItemTouchHelper()
         setupFab()
-        observeRecipes()
+        observeUiState()
+        observeEvents()
     }
+
+    /*private fun setupToolbar() {
+        binding.toolbar.title = getString(R.string.app_header)
+    }*/
 
     private fun setupRecyclerView() {
         adapter = RecipeAdapter(
-            onLikeClick = { recipe ->
-                viewModel.toggleLike(recipe.id)
-                val msgRes = if (recipe.isLiked) {
-                    R.string.recipe_unliked
-                } else {
-                    R.string.recipe_liked
-                }
-                Toast.makeText(
-                    requireContext(),
-                    getString(msgRes, recipe.title),
-                    Toast.LENGTH_SHORT
-                ).show()
-            },
-            onRecipeClick = { recipe ->
-                parentFragmentManager.beginTransaction()
-                    .replace(R.id.fragmentContainer, RecipeDetailFragment.newInstance(recipe.id))
-                    .addToBackStack(null)
-                    .commit()
-            }
+            onLikeClick = viewModel::onLikeClick,
+            onRecipeClick = viewModel::onRecipeClick
         )
         binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerView.adapter = adapter
@@ -76,8 +69,8 @@ class RecipeListFragment : Fragment() {
 
     private fun setupItemTouchHelper() {
         val callback = object : ItemTouchHelper.SimpleCallback(
-            ItemTouchHelper.UP or ItemTouchHelper.DOWN,
-            ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
+            ItemTouchHelper.UP or ItemTouchHelper.DOWN,       // drag — вертикально
+            ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT     // swipe — в обе стороны
         ) {
 
             override fun onMove(
@@ -87,9 +80,10 @@ class RecipeListFragment : Fragment() {
             ): Boolean {
                 val from = viewHolder.bindingAdapterPosition
                 val to = target.bindingAdapterPosition
-                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
-
-                viewModel.moveItem(from, to)
+                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) {
+                    return false
+                }
+                viewModel.onMove(from, to)
                 return true
             }
 
@@ -98,18 +92,13 @@ class RecipeListFragment : Fragment() {
                 if (position == RecyclerView.NO_POSITION) return
 
                 val recipe = adapter.currentList.getOrNull(position) ?: return
-                val (removed, index) = viewModel.removeRecipe(recipe.id) ?: return
-
-                Snackbar.make(
-                    binding.root,
-                    getString(R.string.recipe_deleted, removed.title),
-                    Snackbar.LENGTH_LONG
-                ).setAction(R.string.undo) {
-                    viewModel.restoreRecipe(removed, index)
-                }.show()
+                viewModel.onSwipeDelete(recipe)
             }
 
-            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+            override fun onSelectedChanged(
+                viewHolder: RecyclerView.ViewHolder?,
+                actionState: Int
+            ) {
                 super.onSelectedChanged(viewHolder, actionState)
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
                     viewHolder?.itemView?.apply {
@@ -146,13 +135,19 @@ class RecipeListFragment : Fragment() {
                     val paint = Paint().apply { color = Color.parseColor("#E53935") }
                     if (dX > 0) {
                         c.drawRect(
-                            item.left.toFloat(), item.top.toFloat(),
-                            item.left + dX, item.bottom.toFloat(), paint
+                            item.left.toFloat(),
+                            item.top.toFloat(),
+                            item.left + dX,
+                            item.bottom.toFloat(),
+                            paint
                         )
                     } else {
                         c.drawRect(
-                            item.right + dX, item.top.toFloat(),
-                            item.right.toFloat(), item.bottom.toFloat(), paint
+                            item.right + dX,
+                            item.top.toFloat(),
+                            item.right.toFloat(),
+                            item.bottom.toFloat(),
+                            paint
                         )
                     }
                 }
@@ -169,24 +164,67 @@ class RecipeListFragment : Fragment() {
     }
 
     private fun setupFab() {
-        binding.fabAdd.setOnClickListener {
-            viewModel.addRecipe()
-            binding.recyclerView.scrollToPosition(adapter.itemCount)
-        }
+        binding.fabAdd.setOnClickListener { viewModel.onAddClick() }
     }
 
-    private fun observeRecipes() {
+
+    private fun observeUiState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.recipes.collect { list ->
-                    adapter.submitList(list) {
-                        binding.emptyState.visibility =
-                            if (list.isEmpty()) View.VISIBLE else View.GONE
+                viewModel.uiState.collect { state ->
+                    binding.progressIndicator.isVisible = state is RecipeListUiState.Loading
+
+                    when (state) {
+                        RecipeListUiState.Loading -> {
+                            binding.emptyState.isVisible = false
+                        }
+                        RecipeListUiState.Empty -> {
+                            binding.emptyState.isVisible = true
+                            adapter.submitList(emptyList())
+                        }
+                        is RecipeListUiState.Content -> {
+                            binding.emptyState.isVisible = false
+                            adapter.submitList(state.recipes)
+                        }
                     }
                 }
             }
         }
     }
+
+    private fun observeEvents() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.events.collect { event ->
+                    when (event) {
+                        is RecipeUiEvent.ShowToast -> Toast.makeText(
+                            requireContext(),
+                            getString(event.messageRes, event.formatArg),
+                            Toast.LENGTH_SHORT
+                        ).show()
+
+                        is RecipeUiEvent.ShowUndoSnackbar -> Snackbar.make(
+                            binding.root,
+                            getString(R.string.recipe_deleted, event.recipe.title),
+                            Snackbar.LENGTH_LONG
+                        ).setAction(R.string.undo) {
+                            viewModel.onUndoDelete(event.recipe, event.position)
+                        }.show()
+
+                        is RecipeUiEvent.NavigateToDetail -> parentFragmentManager
+                            .beginTransaction()
+                            .replace(
+                                R.id.fragmentContainer,
+                                RecipeDetailFragment.newInstance(event.recipeId)
+                            )
+                            .addToBackStack(null)
+                            .commit()
+                    }
+                }
+            }
+        }
+    }
+
 
     override fun onDestroyView() {
         itemTouchHelper?.attachToRecyclerView(null)

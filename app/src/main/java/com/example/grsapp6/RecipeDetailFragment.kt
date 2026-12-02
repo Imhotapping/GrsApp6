@@ -8,18 +8,22 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
+import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.example.grsapp6.R
+import com.example.grsapp6.Recipe
 import com.example.grsapp6.databinding.FragmentRecipeDetailBinding
+import com.example.grsapp6.RecipeUiEvent
 import kotlinx.coroutines.launch
 
 class RecipeDetailFragment : Fragment() {
 
     companion object {
-        private const val ARG_RECIPE_ID = "arg_recipe_id"
+        const val ARG_RECIPE_ID = "arg_recipe_id"
 
         fun newInstance(recipeId: String) = RecipeDetailFragment().apply {
             arguments = bundleOf(ARG_RECIPE_ID to recipeId)
@@ -29,12 +33,10 @@ class RecipeDetailFragment : Fragment() {
     private var _binding: FragmentRecipeDetailBinding? = null
     private val binding get() = _binding!!
 
-    private val viewModel: RecipeViewModel by activityViewModels()
+    private val viewModel: RecipeDetailViewModel by viewModels()
 
     override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
+        inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
     ): View {
         _binding = FragmentRecipeDetailBinding.inflate(inflater, container, false)
         return binding.root
@@ -43,22 +45,53 @@ class RecipeDetailFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val recipeId = requireArguments().getString(ARG_RECIPE_ID)
-
         binding.buttonBack.setOnClickListener {
-            parentFragmentManager.popBackStack()
+            requireActivity().onBackPressedDispatcher.onBackPressed()
         }
+        binding.buttonLike.setOnClickListener { viewModel.onLikeClick() }
 
+        observeUiState()
+        observeEvents()
+    }
+
+
+    private fun observeUiState() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.recipes.collect { list ->
-                    val recipe = list.find { it.id == recipeId }
-                    if (recipe == null) {
-                        // Рецепт исчез (например, после process death у добавленного вручную)
-                        parentFragmentManager.popBackStack()
-                        return@collect
+                viewModel.uiState.collect { state ->
+                    when (state) {
+                        RecipeDetailUiState.Loading -> {
+                            binding.contentGroup.isVisible = false
+                        }
+                        RecipeDetailUiState.NotFound -> {
+                            Toast.makeText(
+                                requireContext(),
+                                "Рецепт больше недоступен",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            parentFragmentManager.popBackStack()
+                        }
+                        is RecipeDetailUiState.Content -> {
+                            binding.contentGroup.isVisible = true
+                            bindRecipe(state.recipe)
+                        }
                     }
-                    bindRecipe(recipe)
+                }
+            }
+        }
+    }
+
+    private fun observeEvents() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.events.collect { event ->
+                    if (event is RecipeUiEvent.ShowToast) {
+                        Toast.makeText(
+                            requireContext(),
+                            getString(event.messageRes, event.formatArg),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             }
         }
@@ -70,7 +103,6 @@ class RecipeDetailFragment : Fragment() {
         binding.textDescription.text = recipe.description.ifEmpty {
             "Описание пока не добавлено."
         }
-
         binding.textMeta.text = when (recipe) {
             is Recipe.PastaRecipe -> getString(
                 R.string.cooking_time_format, recipe.cookingTime
@@ -79,17 +111,7 @@ class RecipeDetailFragment : Fragment() {
                 R.string.ingredients_format, recipe.ingredientsCount
             )
         }
-
         updateLikeButton(recipe.isLiked)
-        binding.buttonLike.setOnClickListener {
-            viewModel.toggleLike(recipe.id)
-            val msgRes = if (recipe.isLiked) R.string.recipe_unliked else R.string.recipe_liked
-            Toast.makeText(
-                requireContext(),
-                getString(msgRes, recipe.title),
-                Toast.LENGTH_SHORT
-            ).show()
-        }
     }
 
     private fun updateLikeButton(isLiked: Boolean) {

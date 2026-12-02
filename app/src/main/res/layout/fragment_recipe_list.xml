@@ -3,15 +3,49 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/appBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fitsSystemWindows="true"
+        app:elevation="0dp">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_header"
+            android:minHeight="140dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="24dp"
+            app:layout_scrollFlags="scroll"
+            app:title="@string/app_header"
+            app:titleCentered="true"
+            app:titleTextAppearance="?attr/textAppearanceHeadlineLarge"
+            app:titleTextColor="@android:color/white"/>
+
+    </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recyclerView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:padding="8dp"
         android:clipToPadding="false"
-        android:scrollbars="vertical"/>
+        android:padding="8dp"
+        android:scrollbars="vertical"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior"/>
+
+    <com.google.android.material.progressindicator.CircularProgressIndicator
+        android:id="@+id/progressIndicator"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:indeterminate="true"
+        android:visibility="gone"
+        app:indicatorColor="?attr/colorPrimary"/>
 
     <LinearLayout
         android:id="@+id/emptyState"
@@ -26,9 +60,9 @@
             android:layout_width="72dp"
             android:layout_height="72dp"
             android:alpha="0.4"
+            android:contentDescription="@null"
             android:src="@drawable/ic_favorite_outline"
-            android:tint="?attr/colorOnSurface"
-            android:contentDescription="@null"/>
+            app:tint="?attr/colorOnSurface"/>
 
         <TextView
             android:layout_width="wrap_content"

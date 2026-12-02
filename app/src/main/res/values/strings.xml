@@ -13,4 +13,6 @@
     <string name="recipe_opened">Открываем рецепт: %1$s</string>
     <string name="recipe_deleted">Удалено: %1$s</string>
     <string name="undo">Отменить</string>
+    <string name="app_header">Pizza&amp;Pasta</string>
+
 </resources>
