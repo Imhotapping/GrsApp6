@@ -11,4 +11,6 @@
     <string name="recipe_liked">Вам понравилось: %1$s</string>
     <string name="recipe_unliked">Убрано из избранного: %1$s</string>
     <string name="recipe_opened">Открываем рецепт: %1$s</string>
+    <string name="recipe_deleted">Удалено: %1$s</string>
+    <string name="undo">Отменить</string>
 </resources>
